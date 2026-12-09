@@ -5,8 +5,6 @@ the next milestone.
 
 ## Unreleased
 
-- **Android APK** — see docs/ANDROID.md for the plan and what already
-  cross-compiles.
 - Innertube client (search/browse/watch) + po-token.
 - Lyrics provider clients over the ported `LyricsDoc` view.
 - Discord gateway + Spotify web clients.
@@ -59,6 +57,12 @@ The complete initial port; 96 tests green.
   widgets, progress ring, waveform strip.
 - Lyrics: per-syllable character sweeps, LRC parsing, active-line
   windows, offset setting. 6 tests.
+
+### Android
+- `bitchord-backend` cross-builds to aarch64 (NDK r30, verified ELF) and
+  ships in a signed WebView-shell APK (`BitChord-v1.0.0.apk`, 1.5 MB)
+  that runs the server on-device and points a WebView at it — the Termux
+  model. The native-UI path is documented, not claimed.
 
 ### Surfaces
 - Desktop app: sidebar, home shelves, filtered search, library rows,
