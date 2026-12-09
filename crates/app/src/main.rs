@@ -5,6 +5,7 @@
 
 use bitchord_media::{QueueCoordinator, RepeatMode, SleepTimer};
 use bitchord_shared::model::*;
+use bitchord_shared::model::QueueTier;
 use bitchord_shared::playback::settings::Settings;
 use bitchord_shared_ui::lyrics::{LyricsDoc, LyricsSettings, LyricLine};
 use bitchord_shared_ui::theme::Palette;
@@ -179,7 +180,16 @@ fn demo_lyrics() -> LyricsDoc {
     }
 }
 
+/// Which demo state to boot into (used by the screenshot suite).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum DemoMode {
+    #[default]
+    Idle,
+    Playing,
+}
+
 pub struct BitChordApp {
+    demo: DemoMode,
     screen: Screen,
     player_view: PlayerView,
     queue: QueueCoordinator,
@@ -199,6 +209,8 @@ pub struct BitChordApp {
     volume: f32,
     party_code: String,
     toast: Option<String>,
+    /// The Up-Next drawer.
+    queue_open: bool,
 }
 
 impl Default for BitChordApp {
@@ -207,7 +219,15 @@ impl Default for BitChordApp {
         let mut queue = QueueCoordinator::new();
         queue.set_context(library.iter().map(|t| t.song.clone()).collect(), 0);
         let palette = Palette::neutral(true);
+        let demo = if std::env::var("BITCHORD_DEMO").as_deref() == Ok("playing") {
+            DemoMode::Playing
+        } else {
+            DemoMode::Idle
+        };
+        let playing = demo == DemoMode::Playing;
+        let position_ms = if playing { 78_000.0 } else { 0.0 };
         Self {
+            demo,
             screen: Screen::Home,
             player_view: PlayerView::Closed,
             queue,
@@ -221,16 +241,22 @@ impl Default for BitChordApp {
             sleep_timer: SleepTimer::new(),
             palette,
             started: Instant::now(),
-            position_ms: 0.0,
-            playing: false,
+            position_ms,
+            playing,
             volume: 0.8,
             party_code: String::new(),
             toast: None,
+            queue_open: false,
         }
     }
 }
 
 impl BitChordApp {
+    fn set_toast(&mut self, text: &str) {
+        self.toast = Some(text.to_string());
+        self.started = Instant::now();
+    }
+
     fn current_track(&self) -> Option<&Track> {
         let id = self.queue.current_song()?.video_id.clone();
         self.library.iter().find(|t| t.song.video_id == id)
@@ -260,7 +286,8 @@ impl eframe::App for BitChordApp {
         // Sleep timer.
         if self.sleep_timer.should_pause_now() {
             self.playing = false;
-            self.toast = Some("Sleep timer: paused".into());
+            self.sleep_timer.cancel();
+            self.set_toast("Sleep timer: paused");
         }
 
         // Artwork-driven theming: in a real run this would sample the loaded
@@ -298,6 +325,7 @@ impl eframe::App for BitChordApp {
         }
 
         if let Some(toast) = &self.toast {
+            let toast = toast.clone();
             egui::Window::new("toast")
                 .title_bar(false)
                 .fixed_pos(egui::pos2(20.0, 20.0))
@@ -377,8 +405,11 @@ impl BitChordApp {
 
     fn player_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            // Artwork placeholder + titles.
-            let (rect, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
+            // Artwork: click to open the full player.
+            let (rect, response) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::click());
+            if response.clicked() {
+                self.open_player(PlayerView::Sleeve);
+            }
             ui.painter().rect_filled(rect, egui::CornerRadius::from(8), self.palette.container);
             ui.painter().text(rect.center(), Align2::CENTER_CENTER, "\u{266B}", FontId::proportional(20.0), self.palette.key);
             ui.vertical(|ui| {
@@ -394,8 +425,7 @@ impl BitChordApp {
                 // Right cluster: volume, up next, repeat, shuffle.
                 ui.add(egui::Slider::new(&mut self.volume, 0.0..=1.0).show_value(false));
                 if widgets::transport_button(ui, "\u{1F53E}", 26.0) {
-                    // TODO queue panel; toast stands in.
-                    self.toast = Some("Queue".into());
+                    self.queue_open = !self.queue_open;
                 }
                 let repeat_glyph = match self.queue.repeat_mode() {
                     RepeatMode::Off => "\u{21BB}",
@@ -547,13 +577,60 @@ impl BitChordApp {
             self.queue.set_context(songs, idx);
             self.position_ms = 0.0;
             self.playing = true;
+            self.demo = DemoMode::Playing;
         }
+    }
+
+    fn up_next_panel(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Up Next");
+            if ui.button("\u{2715}").clicked() {
+                self.queue_open = false;
+            }
+        });
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(format!(
+            "{} songs \u{2022} {}",
+            self.queue.len(),
+            if self.queue.is_shuffled() { "shuffled" } else { "in order" }
+        )).size(12.0).weak());
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical().show_rows(ui, 44.0, self.queue.len(), |ui, range| {
+            for i in range {
+                let entry = &self.queue.entries()[i];
+                let is_current = self.queue.index() == i as i64;
+                let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
+                if is_current {
+                    ui.painter().rect_filled(rect, egui::CornerRadius::from(10), Color32::from_rgba_unmultiplied(124, 77, 255, 36));
+                } else if response.hovered() {
+                    ui.painter().rect_filled(rect, egui::CornerRadius::from(10), Color32::from_rgba_unmultiplied(255, 255, 255, 10));
+                }
+                let glyph = match entry.tier {
+                    QueueTier::UserQueue => "\u{2605}",
+                    QueueTier::Context => "\u{25B6}",
+                    QueueTier::Autoplay => "\u{221E}",
+                };
+                ui.painter().text(rect.left_center() + Vec2::new(8.0, 0.0), Align2::LEFT_CENTER, glyph, FontId::proportional(13.0), self.palette.key);
+                ui.painter().text(rect.left_center() + Vec2::new(30.0, -7.0), Align2::LEFT_CENTER, &entry.song.title, FontId::proportional(13.0), Color32::WHITE);
+                ui.painter().text(rect.left_center() + Vec2::new(30.0, 9.0), Align2::LEFT_CENTER, &entry.song.artist, FontId::proportional(11.0), Color32::from_gray(150));
+                if is_current {
+                    ui.painter().text(rect.right_center() + Vec2::new(-8.0, 0.0), Align2::RIGHT_CENTER, if self.playing { "\u{266A}" } else { "\u{2016}" }, FontId::proportional(12.0), self.palette.key);
+                }
+                if response.clicked() {
+                    let id = entry.entry_id.clone();
+                    self.queue.skip_to(&id);
+                    self.position_ms = 0.0;
+                    self.playing = true;
+                }
+            }
+        });
     }
 
     fn home(&mut self, ui: &mut Ui) {
         ui.heading("Home");
         ui.label(egui::RichText::new("Good evening").weak());
         ui.add_space(10.0);
+        let mut clicked: Option<String> = None;
         for shelf in &self.shelves {
             ui.label(egui::RichText::new(&shelf.title).size(18.0).strong());
             if !shelf.subtitle.is_empty() {
@@ -566,18 +643,21 @@ impl BitChordApp {
                     let item = &shelf.items[i];
                     let label = format!("\u{25B6} {} \u{2014} {}", item.title, item.subtitle);
                     if ui.selectable_label(false, label).clicked() {
-                        if let Some(vid) = &item.video_id {
-                            if let Some(idx) = self.library.iter().position(|t| &t.song.video_id == vid) {
-                                let songs: Vec<Song> = self.library.iter().map(|t| t.song.clone()).collect();
-                                self.queue.set_context(songs, idx);
-                                self.playing = true;
-                                self.position_ms = 0.0;
-                            }
-                        }
+                        clicked = item.video_id.clone();
                     }
                 }
             });
             ui.add_space(14.0);
+        }
+        if let Some(vid) = clicked.take() {
+            if let Some(idx) = self.library.iter().position(|t| t.song.video_id == vid) {
+                let songs: Vec<Song> = self.library.iter().map(|t| t.song.clone()).collect();
+                self.queue.set_context(songs, idx);
+                self.playing = true;
+                self.position_ms = 0.0;
+                self.demo = DemoMode::Playing;
+                self.open_player(PlayerView::Sleeve);
+            }
         }
     }
 
@@ -688,9 +768,11 @@ impl BitChordApp {
                     }
                     if ui.button("End of track").clicked() {
                         self.sleep_timer.start_after_track();
+                        self.set_toast("Pausing at the end of this track");
                     }
                     if ui.button("Off").clicked() {
                         self.sleep_timer.cancel();
+                        self.set_toast("Sleep timer off");
                     }
                 });
             }
