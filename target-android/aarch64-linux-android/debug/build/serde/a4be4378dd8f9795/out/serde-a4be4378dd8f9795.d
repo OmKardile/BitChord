@@ -1,0 +1,14 @@
+/home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/a4be4378dd8f9795/out/serde-a4be4378dd8f9795.d: /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/d20b267dc24caff1/out/private.rs
+
+/home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/a4be4378dd8f9795/out/libserde-a4be4378dd8f9795.rlib: /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/d20b267dc24caff1/out/private.rs
+
+/home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/a4be4378dd8f9795/out/libserde-a4be4378dd8f9795.rmeta: /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/d20b267dc24caff1/out/private.rs
+
+/home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs:
+/home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs:
+/home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs:
+/home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs:
+/home/z/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs:
+/home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/d20b267dc24caff1/out/private.rs:
+
+# env-dep:OUT_DIR=/home/z/my-project/bitchord-rs/target-android/aarch64-linux-android/debug/build/serde/d20b267dc24caff1/out
