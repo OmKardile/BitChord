@@ -4,3 +4,4 @@ target/
 *.zip
 download/
 .cargo/registry/
+*.deb
