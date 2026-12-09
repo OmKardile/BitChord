@@ -1,0 +1,12 @@
+[package]
+name = "bitchord-shared"
+description = "BitChord shared core: models, party wire protocol, server clock, smart-transition planner, EQ curve, peak limiter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]

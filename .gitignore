@@ -1,0 +1,6 @@
+target/
+*.apk
+*.tar.gz
+*.zip
+download/
+.cargo/registry/
