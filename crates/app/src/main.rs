@@ -211,6 +211,8 @@ pub struct BitChordApp {
     toast: Option<String>,
     /// The Up-Next drawer.
     queue_open: bool,
+    /// Screenshot tour mode.
+    tour: bool,
 }
 
 impl Default for BitChordApp {
@@ -247,6 +249,7 @@ impl Default for BitChordApp {
             party_code: String::new(),
             toast: None,
             queue_open: false,
+            tour: std::env::var("BITCHORD_TOUR").as_deref() == Ok("1"),
         }
     }
 }
@@ -271,8 +274,41 @@ impl BitChordApp {
     }
 }
 
+impl BitChordApp {
+    /// Screenshot tour: BITCHORD_TOUR=1 drives the UI through its states on a
+    /// timer so the capture script never has to synthesize input.
+    fn tour_step(&mut self) {
+        let t = self.started.elapsed().as_secs();
+        match t {
+            0..=4 => { /* home */ }
+            5..=9 => self.player_view = PlayerView::Sleeve,
+            10..=14 => self.player_view = PlayerView::Lyrics,
+            15..=19 => {
+                self.player_view = PlayerView::Closed;
+                self.queue_open = true;
+            }
+            20..=24 => {
+                self.queue_open = false;
+                self.screen = Screen::Search;
+                self.search = "daft".into();
+            }
+            25..=29 => self.screen = Screen::Settings(SettingsTab::Playback),
+            30..=34 => self.screen = Screen::ListenTogether,
+            35..=39 => self.screen = Screen::Downloads,
+            _ => {}
+        }
+        // Keep the clock moving in tour mode.
+        if self.playing {
+            self.position_ms = (t as f32 % 200.0) * 1000.0;
+        }
+    }
+}
+
 impl eframe::App for BitChordApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.tour {
+            self.tour_step();
+        }
         // Advance the simulated clock while playing.
         if self.playing {
             self.position_ms += ctx.input(|i| i.stable_dt) * 1000.0;
