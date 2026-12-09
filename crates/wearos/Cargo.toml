@@ -1,0 +1,15 @@
+[package]
+name = "bitchord-wearos"
+description = "BitChord for Wear OS: the round watch face remote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "bitchord-wear"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { workspace = true }
+egui = { workspace = true }
+bitchord-shared = { workspace = true }
