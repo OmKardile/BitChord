@@ -1,0 +1,18 @@
+[package]
+name = "bitchord-web"
+description = "The BitChord web player served from Rust: the same player as the desktop app, in the browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "bitchord-web"
+path = "src/main.rs"
+
+[dependencies]
+bitchord-shared = { workspace = true }
+bitchord-shared-ui = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

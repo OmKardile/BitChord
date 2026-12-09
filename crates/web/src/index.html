@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BitChord</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0b0b0e; color: #f3f3f7; min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .shell { display: flex; flex: 1; overflow: hidden; }
+  aside {
+    width: 220px; background: #0e0e14; padding: 18px 12px; flex-shrink: 0;
+  }
+  aside h1 { font-size: 20px; margin-bottom: 18px; letter-spacing: -0.5px; }
+  aside a {
+    display: block; padding: 8px 12px; border-radius: 11px; color: #f3f3f7;
+    text-decoration: none; font-size: 14px; margin-bottom: 2px;
+  }
+  aside a:hover, aside a.active { background: rgba(124,77,255,.15); }
+  main { flex: 1; padding: 24px; overflow-y: auto; }
+  .card {
+    background: rgba(22,22,30,.85); border: 1px solid rgba(255,255,255,.08);
+    border-radius: 18px; padding: 16px; margin-bottom: 12px;
+    backdrop-filter: blur(12px);
+  }
+  .bar {
+    background: rgba(22,22,30,.92); border-top: 1px solid rgba(255,255,255,.08);
+    padding: 10px 18px; display: flex; align-items: center; gap: 14px;
+  }
+  .art { width: 46px; height: 46px; border-radius: 8px; background: #2d1c5c;
+    display: grid; place-items: center; font-size: 20px; }
+  .titles { flex: 1; min-width: 0; }
+  .titles b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titles span { font-size: 12px; color: #9e9ea7; }
+  .btn {
+    background: none; border: none; color: #f3f3f7; font-size: 18px;
+    cursor: pointer; padding: 8px; border-radius: 8px;
+  }
+  .btn:hover { background: rgba(255,255,255,.08); }
+  .btn.play { font-size: 24px; color: #b388ff; }
+  .progress { height: 4px; background: #3c3c46; border-radius: 2px; margin-top: 6px; }
+  .progress i { display: block; height: 100%; width: 38%; background: #7c4dff; border-radius: 2px; }
+  @media (max-width: 640px) {
+    aside { display: none; }
+    main { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <h1>BitChord</h1>
+      <a href="#">&#128269; Search</a>
+      <a href="#" class="active">&#8962; Home</a>
+      <a href="#">&#10022; New</a>
+      <p style="color:#71717a;font-size:11px;margin:14px 0 4px 8px;">Library</p>
+      <a href="#">&#128351; Recently Added</a>
+      <a href="#">&#127908; Artists</a>
+      <a href="#">&#128188; Albums</a>
+      <a href="#">&#9834; Songs</a>
+      <a href="#">&#10024; Made for You</a>
+      <p style="color:#71717a;font-size:11px;margin:14px 0 4px 8px;">More</p>
+      <a href="#">&#129309; Listen Together</a>
+      <a href="#">&#11015; Downloads</a>
+      <a href="#">&#9881; Settings</a>
+    </aside>
+    <main id="main"><div class="card" id="greeting">Good evening</div></main>
+  </div>
+  <div class="bar">
+    <div class="art">&#9834;</div>
+    <div class="titles">
+      <b id="title">Never Gonna Give You Up</b>
+      <span id="artist">Rick Astley &bull; Whenever You Need Somebody</span>
+      <div class="progress"><i id="fill"></i></div>
+    </div>
+    <button class="btn">&#8635;</button>
+    <button class="btn">&#9198;</button>
+    <button class="btn play" id="play">&#9654;</button>
+    <button class="btn">&#9197;</button>
+    <button class="btn">&#128266;</button>
+  </div>
+<script>
+  const tracks = [
+    ["Never Gonna Give You Up", "Rick Astley", 213],
+    ["One More Time", "Daft Punk", 320],
+    ["Dreams", "Fleetwood Mac", 257],
+    ["Money Trees", "Kendrick Lamar", 386],
+    ["Let It Happen", "Tame Impala", 467],
+    ["Cirrus", "Bonobo", 305],
+  ];
+  let idx = 0, playing = false, pos = 0;
+  const main = document.getElementById("main");
+  const shelves = ["Quick picks", "Listen again", "New releases", "Mixed for you"];
+  for (const shelf of shelves) {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `<b>${shelf}</b><div style="color:#9e9ea7;font-size:12px;margin-top:6px">` +
+      tracks.map(t => `${t[0]} &mdash; ${t[1]}`).join("<br>") + "</div>";
+    div.onclick = () => { idx = 0; setTrack(); };
+    main.appendChild(div);
+  }
+  function setTrack() {
+    const t = tracks[idx];
+    document.getElementById("title").textContent = t[0];
+    document.getElementById("artist").innerHTML = t[1];
+    pos = 0;
+  }
+  document.getElementById("play").onclick = () => {
+    playing = !playing;
+    document.getElementById("play").innerHTML = playing ? "&#10074;&#10074;" : "&#9654;";
+  };
+  setInterval(() => {
+    if (!playing) return;
+    pos += 1;
+    const total = tracks[idx][2];
+    document.getElementById("fill").style.width = Math.min(100, pos / total * 100) + "%";
+    if (pos >= total) { idx = (idx + 1) % tracks.length; setTrack(); }
+  }, 1000);
+</script>
+</body>
+</html>

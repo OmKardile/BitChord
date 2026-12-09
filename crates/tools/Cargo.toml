@@ -1,0 +1,17 @@
+[package]
+name = "bitchord-tools"
+description = "BitChord tools: the analyzer CLI and party-code utilities"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "bitchord-tools"
+path = "src/main.rs"
+
+[dependencies]
+bitchord-shared = { workspace = true }
+bitchord-media = { workspace = true }
+clap = { workspace = true }
+anyhow = { workspace = true }
+serde_json = { workspace = true }
