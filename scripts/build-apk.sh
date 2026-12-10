@@ -35,8 +35,6 @@ if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
 elif [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
   log "installing Android SDK under .tools/"
   mkdir -p "$SDK/cmdline-tools"
-  curl -sL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
-    | funzip > /dev/null 2>&1 || true   # just to fail early if unreachable
   curl -sL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$TOOLS/cmdtools.zip"
   python3 - "$TOOLS/cmdtools.zip" "$SDK/cmdline-tools" <<'PY'
 import sys, zipfile
@@ -45,20 +43,36 @@ PY
   rm -f "$TOOLS/cmdtools.zip"
   mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
 fi
+chmod +x "$SDK/cmdline-tools/latest/bin/"* 2>/dev/null || true
 export ANDROID_HOME="$SDK"
 export ANDROID_SDK_ROOT="$SDK"
 
-log "accepting licenses + ensuring components"
-yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-"$SDK/cmdline-tools/latest/bin/sdkmanager" \
-  "platform-tools" "platforms;android-37" "build-tools;35.0.0" \
-  "cmake;3.22.1" "ndk;30.0.16248370" >/dev/null
+# Idempotent: only install what is missing. The NDK pin is r30 only — do not
+# let sdkmanager pull a second NDK side-by-side.
+NEED_INSTALL=0
+[ -x "$SDK/platform-tools/adb" ] || NEED_INSTALL=1
+[ -d "$SDK/platforms/android-37" ] || [ -d "$SDK/platforms/android-37.0" ] || NEED_INSTALL=1
+ls "$SDK"/build-tools/35.0.0/aapt2 >/dev/null 2>&1 || NEED_INSTALL=1
+[ -x "$SDK/cmake/3.22.1/bin/cmake" ] || NEED_INSTALL=1
+[ -d "$SDK/ndk/30.0.16248370" ] || NEED_INSTALL=1
+if [ "$NEED_INSTALL" = 1 ]; then
+  log "accepting licenses + ensuring components"
+  yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+  # Platform 37 is published as "android-37.0" on current channels; accept either.
+  PLATFORM37="platforms;android-37.0"
+  [ -d "$SDK/platforms/android-37" ] && PLATFORM37="platforms;android-37"
+  "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+    "platform-tools" "$PLATFORM37" "build-tools;35.0.0" \
+    "cmake;3.22.1" "ndk;30.0.16248370" >/dev/null
+fi
 
 # ---- local.properties (only if absent; never overwrite) ----
 if [ ! -f local.properties ]; then
   printf 'sdk.dir=%s\n' "$SDK" > local.properties
   log "wrote local.properties (sdk.dir only)"
 fi
+
+export GRADLE_USER_HOME="$TOOLS/gradle-home"
 
 # ---- build ----
 TASK="assembleProdRelease"
