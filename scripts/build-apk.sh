@@ -66,6 +66,18 @@ if [ "$NEED_INSTALL" = 1 ]; then
     "cmake;3.22.1" "ndk;27.0.12077973" >/dev/null
 fi
 
+# ---- release keystore (only if absent) ----
+if [ ! -f bitchord-release.jks ]; then
+  log "generating release keystore (RSA 2048, 10000 days)"
+  "$JDK/bin/keytool" -genkeypair -keystore bitchord-release.jks \
+    -storepass bitchord123 -keypass bitchord123 -alias bitchord \
+    -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=BitChord, OU=Fork, O=OmKardile" >/dev/null 2>&1
+fi
+if [ ! -f keystore.properties ]; then
+  printf 'storeFile=bitchord-release.jks\nstorePassword=bitchord123\nkeyAlias=bitchord\nkeyPassword=bitchord123\n' > keystore.properties
+fi
+
 # ---- local.properties (only if absent; never overwrite) ----
 if [ ! -f local.properties ]; then
   printf 'sdk.dir=%s\n' "$SDK" > local.properties
