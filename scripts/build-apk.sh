@@ -89,11 +89,12 @@ mkdir -p "$TOOLS/gradle-home"
 # process, so R8 gets the full heap without a second JVM competing for RAM.
 # JAVA_TOOL_OPTIONS sizes that single process.
 printf '%s\n' \
-  'org.gradle.jvmargs=-Xmx2688m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' \
+  'org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' \
   'org.gradle.workers.max=1' 'org.gradle.parallel=false' \
   'kotlin.compiler.execution.strategy=in-process' \
+  'org.gradle.caching=true' \
   > "$TOOLS/gradle-home/gradle.properties"
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2688m -XX:MaxMetaspaceSize=768m}"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2048m -XX:MaxMetaspaceSize=640m}"
 EXTRA="${GRADLE_EXTRA:-} --no-daemon"
 log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  single-process heap=2688m (--no-daemon)"
 log "./gradlew $TASK $EXTRA"
