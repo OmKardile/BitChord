@@ -82,18 +82,20 @@ TASK="assembleProdRelease"
 # alone does NOT win over the project's org.gradle.jvmargs — the daemon
 # applies that later — so both are set. The project tree stays verbatim.
 mkdir -p "$TOOLS/gradle-home"
-# 1792m: R8 for :wearos+app was OOM-killed at 2304m+ on the 4 GB box
-# (anon-rss ~2.3GB at kill). If R8 still dies, drop to 1536m — below that
-# Gradle itself thrashes; then the box is simply too small for one-shot and
-# the build must split (assemble :wearos first, then :app reusing the cache).
+# 1792m was enough for :wearos R8 but :app R8 (the whole Compose app, one dex
+# pass) hit "OutOfMemoryError: Java heap space" mid-task at that ceiling. The
+# fix is not more heap — the box has no more to give — it is removing the
+# daemon's separate JVM: --no-daemon runs the build in the wrapper's own
+# process, so R8 gets the full heap without a second JVM competing for RAM.
+# JAVA_TOOL_OPTIONS sizes that single process.
 printf '%s\n' \
-  'org.gradle.jvmargs=-Xmx1792m -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' \
-  'org.gradle.workers.max=2' 'org.gradle.parallel=false' \
+  'org.gradle.jvmargs=-Xmx2688m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' \
+  'org.gradle.workers.max=1' 'org.gradle.parallel=false' \
   'kotlin.compiler.execution.strategy=in-process' \
   > "$TOOLS/gradle-home/gradle.properties"
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx1792m -XX:MaxMetaspaceSize=640m}"
-EXTRA="${GRADLE_EXTRA:-}"
-log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  heap=1792m (via .tools/gradle-home/gradle.properties)"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2688m -XX:MaxMetaspaceSize=768m}"
+EXTRA="${GRADLE_EXTRA:-} --no-daemon"
+log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  single-process heap=2688m (--no-daemon)"
 log "./gradlew $TASK $EXTRA"
 ./gradlew "$TASK" $EXTRA
 
