@@ -1,101 +1,69 @@
 <div align="center">
 
 <br/>
+<img src="Logo.png" alt="BitChord" width="140"/>
 
-<img src="Logo.png" alt="BitChord app icon" width="140"/>
+# BitChord
 
-# BitChord · Rust
+### Music player for Android — you bring the backend
 
-### Aesthetic YouTube Music client — every layer in Rust: backend, media engine, and UI
-
-A from-scratch port of [BitChord](https://github.com/kushagrasinghx/BitChord) to a single-language Rust workspace: the Go **Listen Together** party server, the Kotlin + C++ **media engine** (DSP, crossfade, time-stretch, beat/key analysis), and every **UI** (desktop, TV, watch, web) — 9 crates, one toolchain.
-
-[![CI](https://github.com/OmKardile/BitChord/actions/workflows/ci.yml/badge.svg)](https://github.com/OmKardile/BitChord/actions/workflows/ci.yml)
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
-[![Crates](https://img.shields.io/badge/crates-9-orange)](crates)
-[![Tests](https://img.shields.io/badge/tests-96%20passing-brightgreen)](#testing)
+[![Release](https://img.shields.io/github/v/release/OmKardile/BitChord?style=flat-square&labelColor=0d1117)](https://github.com/OmKardile/BitChord/releases/latest)
 
-**[Screenshots](#screenshots)** · [Building](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Listen Together protocol](docs/PROTOCOL.md) · [Audio engine](docs/AUDIO.md) · [User guide](docs/USER-GUIDE.md)
+**This repository is the Android application.** It builds `BitChord.apk`: the phone app, the bundled Wear OS watch app, and the native C++ analyzer — one Gradle invocation.
+
+Fork of [kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord) (GPLv3). Upstream's code, upstream's backend, upstream's look — built and shipped here with our own build, our own keys, and our own release process. Nothing in the app was redesigned: same package id, same Compose UI, same `native/` DSP, same `backend/` server. If it looks or behaves different from upstream, that is a bug here, not a feature.
 
 </div>
 
 ---
-
-> [!IMPORTANT]
-> BitChord is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use at your own discretion. Original project © its contributors, GPLv3; this port carries the same license.
-
-## What's in the box
-
-| Crate | Was | Now |
-|---|---|---|
-| [`bitchord-shared`](crates/shared) | Kotlin `shared/` | Models, party wire protocol, NTP-style `ServerClock`, Automix planner/policy, LoopMix, EQ curve, settings (139 keys) |
-| [`bitchord-backend`](crates/backend) | Go `backend/` | The complete Listen Together server: axum REST + WebSocket, presence, invite pages, live badge |
-| [`bitchord-media`](crates/media) | Kotlin `playback/` + C++ DSP | EQ (state-variable filters), crossfade, sleep timer, queue coordinator, WSOLA time-stretch, beat/key analyzer, Symphonia decode, CPAL output |
-| [`bitchord-shared-ui`](crates/shared-ui) | Compose `sharedUi/` | Artwork-driven M3 palette extraction, glass widgets, syllable-synced lyrics |
-| [`bitchord-app`](crates/app) | Android app | The desktop player: shelves, search, library, Up-Next, full-screen player with lyrics, settings |
-| [`bitchord-tv`](crates/tv) · [`bitchord-wear`](crates/wearos) | Android TV / Wear OS | The 10-foot UI and the round watch remote |
-| [`bitchord-web`](crates/web) | React `web/` | The player page, served from one axum binary |
-| [`bitchord-tools`](crates/tools) | `tools/` | Analyzer CLI: BPM/key/structure as JSON, party-code utilities |
 
 ## Quick start
 
 ```bash
 git clone https://github.com/OmKardile/BitChord
 cd BitChord
-cargo run -p bitchord-app          # desktop player
-cargo run -p bitchord-backend      # Listen Together server  → http://localhost:8000
-cargo run -p bitchord-web          # web player              → http://localhost:8088
-cargo run -p bitchord-tools -- analyze song.flac   # tempo, key, structure
+./gradlew assembleProdRelease
+# → app/build/outputs/apk/prod/release/BitChord.apk
 ```
 
-Everything else — toolchains, ALSA headers, headless runs — is in [docs/BUILD.md](docs/BUILD.md).
+Requirements (headless machines included), versions pinned in [docs/BUILDING.md](docs/BUILDING.md):
 
-## Features carried over
+- JDK 17, Android SDK (platform 37, build-tools 35.0.0, CMake 3.22.1, NDK r30)
+- 6 GB disk free, 4 GB RAM; no display or emulator needed — `gradlew` is the only entry point
+- `local.properties` with `sdk.dir` … or `ANDROID_HOME` set (the [settings.gradle.kts](settings.gradle.kts) conditionally includes `:app`/`:tv`/`:wearos` only when an SDK is present, so the same checkout builds on a bare desktop)
 
-**Playback** — queue with three tiers (user ⭐ / context ▶ / autoplay ∞), edit-as-shuffle with undo (user-queue pinned, never shuffled), repeat modes, crossfade with equal-power curves, loudness normalization + catch limiter, skip-silence, sleep timer with 30-second fade-out and "end of track", the EQ's two tabs (7 sliders · tone pad) over ten gliding filter slots.
+## Building
 
-**Listen Together** — six-character party codes, up to 5 (–10) devices, position **anchored to a server timestamp** so a delayed frame still lands every device in the same place; per-member token auth with constant-time comparison, host succession, host-only control, kick; heartbeats re-state the truth every 5 s; presence heartbeats feed a live badge SVG.
+| Build | Command | Output |
+|---|---|---|
+| Release (signed) | `./gradlew assembleProdRelease` | `app/build/outputs/apk/prod/release/BitChord.apk` |
+| Debug | `./gradlew assembleDevDebug` | dev flavor, separate package id (side-by-side with prod) |
+| Watch app alone | `./gradlew :wearos:assembleProdRelease` | `wearos/build/outputs/apk/prod/release/…` |
 
-**Automix** (planning layer) — spoken/live/short-track guards, tempo octave folding into the ±10 %/+25 % stretch window, key compatibility on the circle of fifths, ranked mix-in/out candidates with a discarded-music budget, the loop-mix planner with sung-span guards from the lyrics.
+The release APK is **signed automatically** when a `keystore.properties` exists next to the repo root (template: [keystore.properties.example](keystore.properties.example)); without one it comes out unsigned — never a failed build.
 
-**Analysis** — spectral-flux onsets, autocorrelation tempo with median-based confidence, downbeat phase folding, Goertzel chroma against Krumhansl profiles; verified: a 120 BPM click track comes back 120 ± 2, a C-major chord reads C major.
+`tv/` builds the same way (`./gradlew :tv:assembleProdRelease`). The `web/` dashboard and the desktop Compose targets of `shared`/`sharedUi` are upstream extras we do not ship; they are not needed for the APK and this repo does not build them.
 
-**Time-stretch** — WSOLA (window similarity overlap-add): pitch preserved under 0.7× stretch (tested at 1 kHz), stereo stays phase-locked.
+## What ends up in the APK
 
-## Screenshots
+- **The phone app** (`app/`) — the complete Compose UI: library and search, the full-screen player, lyrics, queues and Automix, Listen Together, downloads, settings. All 520 Kotlin sources, untouched.
+- **The watch app** (`wearos/`), bundled inside the phone APK and installed to the watch from it — upstream's mechanism, unchanged.
+- **The native analyzer** (`native/` + `app/src/main/cpp`) as `libbitchord_analysis.so`, built by CMake/NDK during the Gradle build.
+- **Two ONNX models** shipped as assets (`beat_this_final0_q8.onnx`, `vocals_umxhq_int8.onnx`), used by upstream's beat/vocal separation features — included as-is.
 
-All captures are programmatic: each state is asserted non-blank, then pairwise-compared so a wrong screen can't pass as a right one.
+## Deployment vs. development
 
-| | |
-|---|---|
-| ![Home](docs/screenshots/app-home.png) | ![Player](docs/screenshots/app-player.png) |
-| **Home** — shelves, sidebar | **Full player** — sleeve, progress ring |
-| ![Lyrics](docs/screenshots/app-lyrics.png) | ![Up Next](docs/screenshots/app-queue.png) |
-| **Lyrics** — word-synced, active-line stack | **Up Next** — tier glyphs, now-playing highlight |
-| ![TV](docs/screenshots/tv.png) | ![Wear](docs/screenshots/wearos.png) |
-| **TV** — 10-foot focus cards | **Wear OS** — the round remote |
+`backend/` (Go) is upstream's Listen Together server, vendored unchanged. We do **not** modify it, and this repo does not build it into the app; to run it see its own `README.md` under `backend/`. The app's Listen Together screen asks for a server address; the default it starts with is set in `local.properties` (`LISTEN_TOGETHER_SERVER`, see the template in [docs/BUILDING.md](docs/BUILDING.md)).
 
-More in [docs/screenshots](docs/screenshots/).
+## Our additions (upstream has none of these)
 
-## Testing
-
-```bash
-cargo test --workspace        # 96 unit tests across 4 crates
-python3 scripts/ws_smoke_test.py   # live party protocol (needs the backend running)
-```
-
-Every numeric claim above is pinned by a test: the EQ's realized response vs its analog prototype, WSOLA's pitch retention, the analyzer's BPM on synthetic click tracks, the planner's tier ladder, the queue's shuffle invariants, the party server's anchor math.
-
-## Status & honest limits
-
-Ported and tested: the model layer, the whole party server (verified live end-to-end), the DSP/analysis/queue engine, the theming/lyrics UI layer, and all five UIs (captured and verified).
-
-**Not ported** — anything that needs a live third-party service: the Innertube client itself (search/browse/auth against YouTube Music), po-token, NewPipeExtractor, Discord gateway, Spotify, the ten lyrics *provider* clients (the lyrics view and LRC parsing are ported), WebDAV/SMB, the downloads engine. The app runs on a demonstration library where those clients would plug in; the ports of their consumers (queue model, planner, UI) are ready for them.
-
-## Versioning
-
-SemVer, releases tagged `vMAJOR.MINOR.PATCH` with notes in [CHANGELOG.md](CHANGELOG.md); CI runs `cargo test --workspace` per PR and builds every tag.
+- **One-command headless build** on any Linux box: a pinned toolchain under `.tools/` (gitignored), our `gradle.properties` tuning for 4 GB RAM machines, and a `scripts/build-apk.sh` wrapper that installs the SDK once and then runs `./gradlew assembleProdRelease` unattended.
+- **A real release process**: version-tagged releases with the APK attached, generated by [scripts/release.sh](scripts/release.sh) from the tag, with `apksigner`-verified signatures. See [docs/RELEASES.md](docs/RELEASES.md).
+- **Docs written for this fork**: [BUILDING](docs/BUILDING.md) (every knob), [RELEASES](docs/RELEASES.md) (how to cut a version), [FORK-NOTES](docs/FORK-NOTES.md) (what we changed and why, checked against upstream with every update).
 
 ## License
 
-GPL-3.0-or-later — see [LICENSE](LICENSE). The upstream project and its AGPL-licensed Automix components are credited in the source headers; section 13 combining applies.
+GPL-3.0 — see [LICENSE](LICENSE). The app code, the native analyzer, and the Go backend are all upstream's, licensed GPLv3; this fork keeps them so.
+
+`app/`, `tv/`, `wearos/`, `native/`, `backend/` © upstream contributors, GPLv3.

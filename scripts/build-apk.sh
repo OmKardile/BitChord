@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# One-command headless build of the BitChord APK.
+#
+#   scripts/build-apk.sh              # assembleProdRelease (signed if keystore.properties exists)
+#   scripts/build-apk.sh --debug      # assembleDevDebug
+#
+# Bootstraps a pinned toolchain under .tools/ (gitignored) on first run:
+# JDK 17, SDK (platform 37, build-tools 35.0.0, CMake 3.22.1, NDK r30).
+# Uses an existing ANDROID_HOME if set. Never modifies project files.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT="$PWD"
+TOOLS="$ROOT/.tools"
+SDK="$TOOLS/android-sdk"
+JDK="$TOOLS/jdk"
+
+log() { printf '\033[1;34m[build]\033[0m %s\n' "$*"; }
+
+mkdir -p "$TOOLS"
+
+# ---- JDK 17 (Temurin) ----
+if [ ! -x "$JDK/bin/java" ]; then
+  log "installing JDK 17 under .tools/"
+  url="https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk"
+  mkdir -p "$JDK.d"
+  curl -sL "$url" | tar xz -C "$JDK.d" --strip-components=1
+  mv "$JDK.d" "$JDK"
+fi
+export JAVA_HOME="$JDK"
+export PATH="$JDK/bin:$PATH"
+
+# ---- Android SDK ----
+if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
+  SDK="$ANDROID_HOME"; log "using existing ANDROID_HOME=$SDK"
+elif [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+  log "installing Android SDK under .tools/"
+  mkdir -p "$SDK/cmdline-tools"
+  curl -sL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+    | funzip > /dev/null 2>&1 || true   # just to fail early if unreachable
+  curl -sL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$TOOLS/cmdtools.zip"
+  python3 - "$TOOLS/cmdtools.zip" "$SDK/cmdline-tools" <<'PY'
+import sys, zipfile
+zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+PY
+  rm -f "$TOOLS/cmdtools.zip"
+  mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+fi
+export ANDROID_HOME="$SDK"
+export ANDROID_SDK_ROOT="$SDK"
+
+log "accepting licenses + ensuring components"
+yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+"$SDK/cmdline-tools/latest/bin/sdkmanager" \
+  "platform-tools" "platforms;android-37" "build-tools;35.0.0" \
+  "cmake;3.22.1" "ndk;30.0.16248370" >/dev/null
+
+# ---- local.properties (only if absent; never overwrite) ----
+if [ ! -f local.properties ]; then
+  printf 'sdk.dir=%s\n' "$SDK" > local.properties
+  log "wrote local.properties (sdk.dir only)"
+fi
+
+# ---- build ----
+TASK="assembleProdRelease"
+[ "${1:-}" = "--debug" ] && TASK="assembleDevDebug"
+log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK"
+log "./gradlew $TASK"
+./gradlew "$TASK" ${GRADLE_EXTRA:-}
+
+out="app/build/outputs/apk/prod/release"
+ls -la "$out" 2>/dev/null || true
+log "done: $out"
