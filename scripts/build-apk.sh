@@ -77,14 +77,19 @@ export GRADLE_USER_HOME="$TOOLS/gradle-home"
 # ---- build ----
 TASK="assembleProdRelease"
 [ "${1:-}" = "--debug" ] && TASK="assembleDevDebug"
-# Small-host tuning, applied through the environment (project files stay
-# verbatim). JAVA_TOOL_OPTIONS sets the daemon heap — upstream's
-# gradle.properties asks for 4096m, which gets the daemon OOM-killed
-# mid-R8 on a 4 GB box; 2816m fits. Command line takes only single-token
-# -D properties, which is why the heap rides the env, not argv.
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2816m -XX:MaxMetaspaceSize=768m}"
-EXTRA="${GRADLE_EXTRA:-} -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process"
-log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  JAVA_TOOL_OPTIONS=$JAVA_TOOL_OPTIONS"
+# Small-host tuning: heap overrides must sit in GRADLE_USER_HOME's own
+# gradle.properties (which outranks the project file). JAVA_TOOL_OPTIONS
+# alone does NOT win over the project's org.gradle.jvmargs — the daemon
+# applies that later — so both are set. The project tree stays verbatim.
+mkdir -p "$TOOLS/gradle-home"
+printf '%s\n' \
+  'org.gradle.jvmargs=-Xmx2304m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' \
+  'org.gradle.workers.max=2' 'org.gradle.parallel=false' \
+  'kotlin.compiler.execution.strategy=in-process' \
+  > "$TOOLS/gradle-home/gradle.properties"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2304m -XX:MaxMetaspaceSize=768m}"
+EXTRA="${GRADLE_EXTRA:-}"
+log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  heap=2304m (via .tools/gradle-home/gradle.properties)"
 log "./gradlew $TASK $EXTRA"
 ./gradlew "$TASK" $EXTRA
 
