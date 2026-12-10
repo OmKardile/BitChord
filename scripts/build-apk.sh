@@ -54,7 +54,7 @@ NEED_INSTALL=0
 [ -d "$SDK/platforms/android-37" ] || [ -d "$SDK/platforms/android-37.0" ] || NEED_INSTALL=1
 ls "$SDK"/build-tools/35.0.0/aapt2 >/dev/null 2>&1 || NEED_INSTALL=1
 [ -x "$SDK/cmake/3.22.1/bin/cmake" ] || NEED_INSTALL=1
-[ -d "$SDK/ndk/30.0.16248370" ] || NEED_INSTALL=1
+[ -d "$SDK/ndk/27.0.12077973" ] || NEED_INSTALL=1
 if [ "$NEED_INSTALL" = 1 ]; then
   log "accepting licenses + ensuring components"
   yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
@@ -63,7 +63,7 @@ if [ "$NEED_INSTALL" = 1 ]; then
   [ -d "$SDK/platforms/android-37" ] && PLATFORM37="platforms;android-37"
   "$SDK/cmdline-tools/latest/bin/sdkmanager" \
     "platform-tools" "$PLATFORM37" "build-tools;35.0.0" \
-    "cmake;3.22.1" "ndk;30.0.16248370" >/dev/null
+    "cmake;3.22.1" "ndk;27.0.12077973" >/dev/null
 fi
 
 # ---- local.properties (only if absent; never overwrite) ----
@@ -77,9 +77,16 @@ export GRADLE_USER_HOME="$TOOLS/gradle-home"
 # ---- build ----
 TASK="assembleProdRelease"
 [ "${1:-}" = "--debug" ] && TASK="assembleDevDebug"
-log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK"
-log "./gradlew $TASK"
-./gradlew "$TASK" ${GRADLE_EXTRA:-}
+# Small-host tuning, applied through the environment (project files stay
+# verbatim). JAVA_TOOL_OPTIONS sets the daemon heap — upstream's
+# gradle.properties asks for 4096m, which gets the daemon OOM-killed
+# mid-R8 on a 4 GB box; 2816m fits. Command line takes only single-token
+# -D properties, which is why the heap rides the env, not argv.
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2816m -XX:MaxMetaspaceSize=768m}"
+EXTRA="${GRADLE_EXTRA:-} -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process"
+log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  JAVA_TOOL_OPTIONS=$JAVA_TOOL_OPTIONS"
+log "./gradlew $TASK $EXTRA"
+./gradlew "$TASK" $EXTRA
 
 out="app/build/outputs/apk/prod/release"
 ls -la "$out" 2>/dev/null || true

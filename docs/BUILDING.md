@@ -19,7 +19,7 @@ including the constraints that decide the pinned versions below.
 | Kotlin | 2.3.20 | root `build.gradle.kts` |
 | compileSdk | 37 | required by the InnerTubeX AAR |
 | build-tools | 35.0.0 | default for compileSdk 37; AGP does not require a system copy, but our scripts install it for `aapt2`/`zipalign` fallbacks |
-| NDK | r30 (30.0.16248370) | builds `libbitchord_analysis.so`; `version = "3.22.1"` is the **CMake** version, not NDK |
+| NDK | 27.0.12077973 | AGP 8.10 default; builds `libbitchord_analysis.so`; `version = "3.22.1"` is the **CMake** version, not NDK |
 | CMake | 3.22.1 | `externalNativeBuild.cmake.version`; installed via sdkmanager |
 
 `scripts/build-apk.sh` installs all of these under `.tools/` (gitignored)
