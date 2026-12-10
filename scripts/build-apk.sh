@@ -82,14 +82,18 @@ TASK="assembleProdRelease"
 # alone does NOT win over the project's org.gradle.jvmargs — the daemon
 # applies that later — so both are set. The project tree stays verbatim.
 mkdir -p "$TOOLS/gradle-home"
+# 1792m: R8 for :wearos+app was OOM-killed at 2304m+ on the 4 GB box
+# (anon-rss ~2.3GB at kill). If R8 still dies, drop to 1536m — below that
+# Gradle itself thrashes; then the box is simply too small for one-shot and
+# the build must split (assemble :wearos first, then :app reusing the cache).
 printf '%s\n' \
-  'org.gradle.jvmargs=-Xmx2304m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' \
+  'org.gradle.jvmargs=-Xmx1792m -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true' \
   'org.gradle.workers.max=2' 'org.gradle.parallel=false' \
   'kotlin.compiler.execution.strategy=in-process' \
   > "$TOOLS/gradle-home/gradle.properties"
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2304m -XX:MaxMetaspaceSize=768m}"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx1792m -XX:MaxMetaspaceSize=640m}"
 EXTRA="${GRADLE_EXTRA:-}"
-log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  heap=2304m (via .tools/gradle-home/gradle.properties)"
+log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  heap=1792m (via .tools/gradle-home/gradle.properties)"
 log "./gradlew $TASK $EXTRA"
 ./gradlew "$TASK" $EXTRA
 
