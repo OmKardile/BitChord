@@ -2292,7 +2292,6 @@ private fun PlayerTheme.description(): String = stringResource(
 )
 
 @Composable
-@Composable
 private fun AppPalette.localizedLabel(): String = stringResource(
     when (this) {
         AppPalette.BITCHORD -> R.string.palette_bitchord
@@ -2309,6 +2308,7 @@ private fun AppPalette.description(): String = stringResource(
     },
 )
 
+@Composable
 private fun AppFont.localizedLabel(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default
