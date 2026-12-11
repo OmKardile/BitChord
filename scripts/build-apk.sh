@@ -114,7 +114,7 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2048m -XX:MaxMetaspaceSize=64
 EXTRA="${GRADLE_EXTRA:-} --no-daemon"
 log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  single-process heap=2688m (--no-daemon)"
 log "./gradlew $TASK $EXTRA"
-./gradlew "$TASK" $EXTRA
+./gradlew $TASK $EXTRA
 
 out="app/build/outputs/apk/prod/release"
 case "$TASK" in *wearos*) out="wearos/build/outputs/apk/prod/release";; esac
