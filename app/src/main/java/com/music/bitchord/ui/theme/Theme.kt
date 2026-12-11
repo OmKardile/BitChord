@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
+import com.music.bitchord.data.settings.AppPalette
 
 // Apple Music's signature red. No longer the primary accent, but kept for the
 // spots (Replay's rank badge) that want that specific red regardless of theme.
@@ -45,6 +46,85 @@ private val LightColors = lightColorScheme(
     surfaceVariant = Color(0xFFF2F2F7),
     onSurfaceVariant = Color(0xFF6E6E73),
     outline = Color(0xFFE5E5EA),
+)
+
+/*
+ * Roomy, the palette of krezio/roomy's WPF theme (src/Roomy/Themes/Styles.xaml),
+ * ported token for token. roomy itself is Windows-only C#, so what crossed over
+ * is its design language: a five-step zinc surface ladder sitting on near-black,
+ * hairline outlines, soft green/red/amber accents each with a 12%-alpha soft
+ * background, and Segoe-set typography. Mapped onto Material roles:
+ *
+ *   roomy token        → Compose role
+ *   Bg #111113         → background
+ *   Surface #18181B    → surface
+ *   Surface2 #222226   → surfaceVariant (elevated cards)
+ *   Hover #2A2A2F      → surfaceContainerHighest (pressed/hover states)
+ *   Line #27272B       → outline
+ *   Text #F4F4F5       → onBackground / onSurface
+ *   Muted #A1A1AA      → onSurfaceVariant
+ *   Faint #6E6E76      → outlineVariant (disabled glyphs)
+ *   Accent #6EDC9C     → primary, on the ink it sits on
+ *   Warn #F2C14E       → tertiary
+ *   Danger #F87171     → error
+ *
+ * roomy is dark-only, so the light scheme inverts the same ladder the way
+ * Tailwind (which the hexes come from) numbers its zinc scale: background
+ * zinc-100, surfaces zinc-200/300, outline zinc-400, text zinc-900 — with the
+ * three accents held, darkened a step against the lighter ground.
+ */
+private val RoomyDarkColors = darkColorScheme(
+    primary = Color(0xFF6EDC9C),
+    onPrimary = Color(0xFF111113),
+    primaryContainer = Color(0x1C6EDC9C),  // AccentSoft: 12% green
+    onPrimaryContainer = Color(0xFF6EDC9C),
+    secondary = Color(0xFFC4C4CC),
+    onSecondary = Color(0xFF111113),
+    tertiary = Color(0xFFF2C14E),
+    onTertiary = Color(0xFF111113),
+    tertiaryContainer = Color(0x1CF2C14E), // WarnSoft: 12% amber
+    onTertiaryContainer = Color(0xFFF2C14E),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF111113),
+    errorContainer = Color(0x1CF87171),    // DangerSoft: 12% red
+    onErrorContainer = Color(0xFFF87171),
+    background = Color(0xFF111113),
+    onBackground = Color(0xFFF4F4F5),
+    surface = Color(0xFF18181B),
+    onSurface = Color(0xFFF4F4F5),
+    surfaceVariant = Color(0xFF222226),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    surfaceContainerHighest = Color(0xFF2A2A2F),
+    outline = Color(0xFF27272B),
+    outlineVariant = Color(0xFF6E6E76),
+    inverseOnSurface = Color(0xFF111113),
+)
+
+private val RoomyLightColors = lightColorScheme(
+    primary = Color(0xFF169A67),
+    onPrimary = Color.White,
+    primaryContainer = Color(0x1C169A67),
+    onPrimaryContainer = Color(0xFF0E6B49),
+    secondary = Color(0xFF52525B),
+    onSecondary = Color.White,
+    tertiary = Color(0xFFB8860B),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0x1CB8860B),
+    onTertiaryContainer = Color(0xFF8A6508),
+    error = Color(0xFFDC2626),
+    onError = Color.White,
+    errorContainer = Color(0x1CDC2626),
+    onErrorContainer = Color(0xFFB91C1C),
+    background = Color(0xFFF4F4F5),
+    onBackground = Color(0xFF18181B),
+    surface = Color(0xFFFAFAFA),
+    onSurface = Color(0xFF18181B),
+    surfaceVariant = Color(0xFFE4E4E7),
+    onSurfaceVariant = Color(0xFF52525B),
+    surfaceContainerHighest = Color(0xFFD4D4D8),
+    outline = Color(0xFFA1A1AA),
+    outlineVariant = Color(0xFF71717A),
+    inverseOnSurface = Color(0xFFF4F4F5),
 )
 
 /**
@@ -142,10 +222,14 @@ private fun Typography.withFamily(family: FontFamily) = Typography(
 fun BitChordTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     font: AppFont = AppFont.DEFAULT,
+    palette: AppPalette = AppPalette.BITCHORD,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = when (palette) {
+            AppPalette.BITCHORD -> if (darkTheme) DarkColors else LightColors
+            AppPalette.ROOMY -> if (darkTheme) RoomyDarkColors else RoomyLightColors
+        },
         typography = when (font) {
             AppFont.DEFAULT -> BitChordTypography
             AppFont.LEGACY -> LegacyTypography

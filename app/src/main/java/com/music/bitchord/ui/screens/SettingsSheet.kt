@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -172,6 +173,7 @@ import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.AppFont
+import com.music.bitchord.data.settings.AppPalette
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.playback.AudioCache
@@ -272,6 +274,7 @@ fun SettingsScreen(
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
+    val appPalette by AppSettings.appPalette.collectAsStateWithLifecycle()
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
     val preferUsbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
@@ -1134,6 +1137,16 @@ fun SettingsScreen(
                     subtitle = appFont.description(),
                     value = appFont.localizedLabel(),
                     onClick = { onOpenChoice(SettingsChoiceKind.FONT) },
+                )
+            }
+            val paletteTitle = stringResource(R.string.colour_scheme)
+            row(paletteTitle, "colours", "colors", "roomy", "palette") {
+                SettingsRow(
+                    icon = Icons.Rounded.Palette,
+                    title = paletteTitle,
+                    subtitle = appPalette.description(),
+                    value = appPalette.localizedLabel(),
+                    onClick = { onOpenChoice(SettingsChoiceKind.PALETTE) },
                 )
             }
             val reduceAnimationTitle = stringResource(R.string.reduce_animation)
@@ -2279,6 +2292,23 @@ private fun PlayerTheme.description(): String = stringResource(
 )
 
 @Composable
+@Composable
+private fun AppPalette.localizedLabel(): String = stringResource(
+    when (this) {
+        AppPalette.BITCHORD -> R.string.palette_bitchord
+        AppPalette.ROOMY -> R.string.palette_roomy
+    },
+)
+
+/** What each palette sets, named under its label. */
+@Composable
+private fun AppPalette.description(): String = stringResource(
+    when (this) {
+        AppPalette.BITCHORD -> R.string.palette_bitchord_subtitle
+        AppPalette.ROOMY -> R.string.palette_roomy_subtitle
+    },
+)
+
 private fun AppFont.localizedLabel(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default
@@ -3090,6 +3120,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
+    PALETTE(R.string.colour_scheme),
 }
 
 /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
@@ -3219,6 +3250,20 @@ fun SettingsChoicePage(
                     footer = stringResource(R.string.font_footer),
                 ) { font ->
                     AppSettings.setAppFont(font)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.PALETTE -> {
+                val selected by AppSettings.appPalette.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = AppPalette.entries,
+                    selected = selected,
+                    label = { it.localizedLabel() },
+                    detail = { it.description() },
+                    footer = stringResource(R.string.palette_footer),
+                ) { palette ->
+                    AppSettings.setAppPalette(palette)
                     onChosen()
                 }
             }
