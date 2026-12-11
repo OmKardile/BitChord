@@ -112,6 +112,11 @@ printf '%s\n' \
   > "$TOOLS/gradle-home/gradle.properties"
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx2048m -XX:MaxMetaspaceSize=640m}"
 EXTRA="${GRADLE_EXTRA:-} --no-daemon"
+# NO_BUNDLE_WEAR=1 skips embedding the wear APK in :app's assets (upstream's
+# -Pbitchord.bundleWear=false). The watch app still ships separately as its own
+# APK; this only stops :app's task graph pulling :wearos:assemble* — the phase
+# that kept dying on this 4G box (OOM at lintVital plus the disk it costs).
+[ "${NO_BUNDLE_WEAR:-0}" = "1" ] && EXTRA="$EXTRA -Pbitchord.bundleWear=false"
 log "JAVA_HOME=$JDK  ANDROID_HOME=$SDK  single-process heap=2688m (--no-daemon)"
 log "./gradlew $TASK $EXTRA"
 ./gradlew $TASK $EXTRA
