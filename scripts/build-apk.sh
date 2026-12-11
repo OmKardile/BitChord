@@ -87,8 +87,12 @@ fi
 export GRADLE_USER_HOME="$TOOLS/gradle-home"
 
 # ---- build ----
+# GRADLE_TASK overrides the task list (e.g. ':wearos:assembleProdRelease
+# :tv:assembleProdRelease' to build only the companions — :app is 1.4G of
+# intermediates that can push the 9.9G disk into half-written-state territory).
 TASK="assembleProdRelease"
 [ "${1:-}" = "--debug" ] && TASK="assembleDevDebug"
+[ -n "${GRADLE_TASK:-}" ] && TASK="$GRADLE_TASK"
 # Small-host tuning: heap overrides must sit in GRADLE_USER_HOME's own
 # gradle.properties (which outranks the project file). JAVA_TOOL_OPTIONS
 # alone does NOT win over the project's org.gradle.jvmargs — the daemon
@@ -113,5 +117,7 @@ log "./gradlew $TASK $EXTRA"
 ./gradlew "$TASK" $EXTRA
 
 out="app/build/outputs/apk/prod/release"
+case "$TASK" in *wearos*) out="wearos/build/outputs/apk/prod/release";; esac
+case "$TASK" in *:tv:*|*:tv\ *) out="tv/build/outputs/apk/prod/release";; esac
 ls -la "$out" 2>/dev/null || true
 log "done: $out"
