@@ -1,0 +1,30 @@
+[package]
+name = "bitchord-backend"
+version = "1.10.1"
+edition = "2021"
+description = "BitChord Listen Together party server (Rust port of the Go backend)"
+license = "GPL-3.0"
+
+[[bin]]
+name = "bitchord-backend"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures = "0.3"
+subtle = "2"
+rand = "0.9"
+percent-encoding = "2"
+getrandom = "0.4.4"
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"
+
+[profile.release]
+opt-level = 3
