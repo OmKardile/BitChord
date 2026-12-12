@@ -19,6 +19,17 @@ struct FakeFloatArray : FakeArrayHeader { std::vector<float> f; };
 
 static JNIEnv* g_env = nullptr;
 
+// Opaque jstring registry: NewStringUTF stores, jstring_fetch reads.
+static std::vector<std::string>& jstring_registry() {
+    static std::vector<std::string> registry;
+    return registry;
+}
+static std::string jstring_fetch(jstring h) {
+    size_t index = (size_t)h;
+    if (index == 0 || index > jstring_registry().size()) return "<bad-handle>";
+    return jstring_registry()[index - 1];
+}
+
 static jint GetArrayLengthImpl(JNIEnv*, jarray a) { return reinterpret_cast<FakeArrayHeader*>(a)->length; }
 static void GetDoubleArrayRegionImpl(JNIEnv*, jdoubleArray a, jsize s, jsize n, jdouble* buf) {
     auto* fa = reinterpret_cast<FakeDoubleArray*>(a); memcpy(buf, fa->d.data() + s, n * sizeof(double));
@@ -79,6 +90,17 @@ void Java_com_music_bitchord_playback_dsd_DsdBlockDecoder_destroy(JNIEnv*, jobje
 jlong Java_com_music_bitchord_playback_dsd_DstDecoder_create(JNIEnv*, jobject, jint);
 jint Java_com_music_bitchord_playback_dsd_DstDecoder_decode(JNIEnv*, jobject, jlong, jbyteArray, jbyteArray);
 void Java_com_music_bitchord_playback_dsd_DstDecoder_destroy(JNIEnv*, jobject, jlong);
+}
+extern "C" {
+char* bitchord_cpp_test_analyze(const float*, int, double, double);
+void bitchord_cpp_test_free(char*);
+int bitchord_cpp_test_resample(const float*, int, double, double, float*, int);
+int bitchord_cpp_test_mel(const float*, int, double, float*, int);
+int bitchord_cpp_test_vocal(const float*, int, const float*, int, double, float*, int);
+void bitchord_cpp_test_fft(const double*, const double*, int, double*, double*);
+int bitchord_cpp_test_melfilter(int, int*, int*, double*, int);
+int bitchord_cpp_test_levels(const float*, int, double, double, double*, int);
+double bitchord_cpp_test_percentile(const double*, int, double);
 }
 
 int main(int argc, char** argv) {
@@ -207,5 +229,163 @@ int main(int argc, char** argv) {
     }
     printf("[dst] agreement: %d/%d (uncompressed + compressed error codes)\n", dst_agree, dst_total);
     printf(dst_agree == dst_total ? "[dst] parity OK\n" : "[dst] FAIL\n");
-    return (failures == 0 && dst_agree == dst_total) ? 0 : 1;
+
+    // =====================================================================
+    // ANALYZER parity via symmetric test ABIs (no JNIEnv): the C++ cores and
+    // the Rust cores, identical inputs, byte/JSON-identical outputs.
+    // =====================================================================
+    {
+        void* ana = dlopen((dir + "/libbitchord_analysis.so").c_str(), RTLD_NOW);
+        if (!ana) { fprintf(stderr, "dlopen analysis: %s\n", dlerror()); return 2; }
+        auto r_analyze = (char* (*)(const float*, int, double, double))dlsym(ana, "bitchord_analysis_test_analyze");
+        auto r_free = (void (*)(char*))dlsym(ana, "bitchord_analysis_test_free");
+        auto r_resample = (int (*)(const float*, int, double, double, float*, int))dlsym(ana, "bitchord_analysis_test_resample");
+        auto r_mel = (int (*)(const float*, int, double, float*, int))dlsym(ana, "bitchord_analysis_test_mel");
+        auto r_vocal = (int (*)(const float*, int, const float*, int, double, float*, int))dlsym(ana, "bitchord_analysis_test_vocal");
+        if (!r_analyze || !r_free || !r_resample || !r_mel || !r_vocal) { fprintf(stderr, "missing rust analysis test syms\n"); return 2; }
+
+        // Envelope levels + percentile probe on trial-0 input, before the JSON loop.
+        {
+            double bpm = 90.0, sample_rate = 11025.0, seconds = 20.0;
+            size_t n = (size_t)(sample_rate * seconds);
+            std::vector<float> samples(n);
+            double beat = 60.0 / bpm;
+            for (size_t i = 0; i < n; i++) {
+                double t = (double)i / sample_rate;
+                double v = 0;
+                for (double b = 0.8; b < seconds; b += beat) {
+                    double d = t - b;
+                    if (d >= 0 && d < 0.25) v += 0.6 * std::exp(-d * 30) * std::sin(2 * M_PI * 110 * t);
+                }
+                if (t < 1.0 || t > seconds - 0.8) v *= 0.0;
+                samples[i] = (float)v;
+            }
+            std::vector<double> lc(4096, 0), lr(4096, 0);
+            int nc = bitchord_cpp_test_levels(samples.data(), (int)samples.size(), sample_rate, seconds, lc.data(), (int)lc.size());
+            auto r_levels = (int (*)(const float*, int, double, double, double*, int))dlsym(ana, "bitchord_analysis_test_levels");
+            int nr = r_levels(samples.data(), (int)samples.size(), sample_rate, seconds, lr.data(), (int)lr.size());
+            if (nc == nr && memcmp(lc.data(), lr.data(), nc * sizeof(double)) == 0) {
+                printf("[levels] parity OK (%d windows bit-identical)\n", nc);
+                double pc = bitchord_cpp_test_percentile(lc.data(), nc, 0.85);
+                auto r_p = (double (*)(const double*, int, double))dlsym(ana, "bitchord_analysis_test_percentile");
+                double pr = r_p(lr.data(), nr, 0.85);
+                printf("[percentile] C %.17g R %.17g same=%d\n", pc, pr, pc == pr);
+            } else {
+                printf("[levels] MISMATCH C n=%d R n=%d\n", nc, nr);
+                for (int k = 0; k < std::min(nc, nr); k++) if (lc[k] != lr[k]) { printf("  first diff %d: C %.17g R %.17g\n", k, lc[k], lr[k]); break; }
+            }
+        }
+        int ana_fail = 0, ana_total = 0;
+        for (int trial = 0; trial < 12; trial++) {
+            double bpm = 90.0 + (trial * 13.0);
+            double sample_rate = 11025.0;
+            double seconds = 20.0 + (trial % 5) * 6.0;
+            size_t n = (size_t)(sample_rate * seconds);
+            std::vector<float> samples(n);
+            double beat = 60.0 / bpm;
+            for (size_t i = 0; i < n; i++) {
+                double t = (double)i / sample_rate;
+                double v = 0;
+                for (double b = 0.8; b < seconds; b += beat) {
+                    double d = t - b;
+                    if (d >= 0 && d < 0.25) v += 0.6 * std::exp(-d * 30) * std::sin(2 * M_PI * (110 + (trial % 3) * 40) * t);
+                }
+                if (t > seconds * 0.4 && t < seconds * 0.7 && (trial & 1)) v += 0.2 * std::sin(2 * M_PI * 440 * t) * (0.5 + 0.5 * std::sin(2 * M_PI * 0.5 * t));
+                if (t < 1.0 || t > seconds - 0.8) v *= 0.0;
+                samples[i] = (float)v;
+            }
+
+            char* jc = bitchord_cpp_test_analyze(samples.data(), (int)samples.size(), sample_rate, seconds);
+            char* jr = r_analyze(samples.data(), (int)samples.size(), sample_rate, seconds);
+            std::string json_c(jc), json_r(jr);
+            ana_total++;
+            if (json_c != json_r) {
+                size_t k = 0; while (k < json_c.size() && k < json_r.size() && json_c[k] == json_r[k]) k++;
+                size_t show = k > 40 ? k - 40 : 0;
+                printf("[analyze] MISMATCH trial %d at %zu\n  C: %s\n  R: %s\n", trial, k, json_c.substr(show, 90).c_str(), json_r.substr(show, 90).c_str());
+                ana_fail++;
+            }
+            bitchord_cpp_test_free(jc);
+            r_free(jr);
+        }
+        printf(ana_fail ? "[analyze] FAIL (%d/%d)\n" : "[analyze] JSON parity OK: %d/%d\n", ana_total - ana_fail, ana_total);
+
+        int rs_fail = 0;
+        const double pairs[5][2] = {{44100, 11025}, {48000, 22050}, {44100, 22050}, {22050, 22050}, {44100, 16000.5}};
+        for (int t = 0; t < 5; t++) {
+            std::vector<float> input(5000);
+            for (size_t i = 0; i < input.size(); i++) input[i] = (float)(0.7 * std::sin(2 * M_PI * 440 * (double)i / pairs[t][0]) + 0.1 * (double)(i % 97) / 97.0);
+            std::vector<float> oc(20000, 0.f), orr(20000, 0.f);
+            int nc = bitchord_cpp_test_resample(input.data(), (int)input.size(), pairs[t][0], pairs[t][1], oc.data(), (int)oc.size());
+            int nr = r_resample(input.data(), (int)input.size(), pairs[t][0], pairs[t][1], orr.data(), (int)orr.size());
+            bool same = nc == nr && (nc <= 0 || memcmp(oc.data(), orr.data(), nc * sizeof(float)) == 0);
+            if (!same) {
+                printf("[resample] MISMATCH %g->%g: C n=%d Rust n=%d\n", pairs[t][0], pairs[t][1], nc, nr);
+                for (int k = 0; k < std::min(nc, nr); k++) if (oc[k] != orr[k]) { printf("  first diff %d: %.9g vs %.9g\n", k, (double)oc[k], (double)orr[k]); break; }
+                rs_fail++;
+            }
+        }
+        printf(rs_fail ? "[resample] FAIL (%d)\n" : "[resample] parity OK: 5 pairs\n", rs_fail);
+
+        int sp_fail = 0;
+        {
+            // FFT probe first: same 1024-frame input to both.
+            std::vector<double> re(1024), im(1024);
+            for (int i = 0; i < 1024; i++) { re[i] = 0.9 * std::sin(2 * M_PI * 3.0 * i / 1024.0); im[i] = 0; }
+            std::vector<double> cr(1024, 0), ci(1024, 0), rr(1024, 0), ri(1024, 0);
+            bitchord_cpp_test_fft(re.data(), im.data(), 1024, cr.data(), ci.data());
+            auto r_fft = (void (*)(const double*, const double*, int, double*, double*))dlsym(ana, "bitchord_analysis_test_fft");
+            if (!r_fft) { fprintf(stderr, "no rust fft abi\n"); return 2; }
+            r_fft(re.data(), im.data(), 1024, rr.data(), ri.data());
+            if (memcmp(cr.data(), rr.data(), 1024 * sizeof(double)) != 0 || memcmp(ci.data(), ri.data(), 1024 * sizeof(double)) != 0) {
+                printf("[fft] MISMATCH\n");
+                for (int k = 0; k < 1024; k++) if (cr[k] != rr[k] || ci[k] != ri[k]) { printf("  first diff bin %d: C %.17g+i%.17g R %.17g+i%.17g\n", k, cr[k], ci[k], rr[k], ri[k]); break; }
+                sp_fail++;
+            } else {
+                printf("[fft] parity OK (1024 bins bit-identical)\n");
+            }
+            // mel filterbank parity: all 128 rows.
+            {
+                int ff = 0, fc = 0, rf = 0, rc = 0;
+                std::vector<double> fw(4096), rw(4096);
+                bool fb_same = true;
+                for (int m = 0; m < 128; m++) {
+                    bitchord_cpp_test_melfilter(m, &ff, &fc, fw.data(), (int)fw.size());
+                    auto r_mf = (int (*)(int, int*, int*, double*, int))dlsym(ana, "bitchord_analysis_test_melfilter");
+                    r_mf(m, &rf, &rc, rw.data(), (int)rw.size());
+                    if (ff != rf || fc != rc || (fc > 0 && memcmp(fw.data(), rw.data(), fc * sizeof(double)) != 0)) {
+                        printf("[melfilter] MISMATCH mel %d: C first=%d n=%d | R first=%d n=%d\n", m, ff, fc, rf, rc);
+                        for (int k = 0; k < std::min(fc, rc); k++) if (fw[k] != rw[k]) { printf("  w[%d]: C %.17g R %.17g (memcmp-neq but ==? %d %d)\n", k, fw[k], rw[k], fw[k] == rw[k], memcmp(&fw[k], &rw[k], 8)); break; }
+                        if (fw[0] == rw[0] && fc == rc) { printf("  bitwise dump:\n"); for (int k = 0; k < fc; k++) printf("   w[%d] C=%.17g (%a) R=%.17g (%a) eq=%d\n", k, fw[k], fw[k], rw[k], rw[k], fw[k] == rw[k]); }
+                        fb_same = false;
+                        break;
+                    }
+                }
+                if (fb_same) printf("[melfilter] parity OK (128 rows bit-identical)\n");
+                else sp_fail++;
+            }
+        }
+        {
+            std::vector<float> input(22050);
+            for (size_t i = 0; i < input.size(); i++) input[i] = (float)(0.5 * std::sin(2 * M_PI * 440 * (double)i / 22050.0));
+            std::vector<float> mc(4 << 20, 0.f), mr(4 << 20, 0.f);
+            int nc = bitchord_cpp_test_mel(input.data(), (int)input.size(), 22050.0, mc.data(), (int)mc.size());
+            int nr = r_mel(input.data(), (int)input.size(), 22050.0, mr.data(), (int)mr.size());
+            if (nc != nr || memcmp(mc.data(), mr.data(), nc * sizeof(float)) != 0) {
+                printf("[mel] MISMATCH C n=%d R n=%d\n", nc, nr);
+                for (int k = 0; k < std::min(nc, nr); k++) if (mc[k] != mr[k]) { printf("  first diff %d: %.9g vs %.9g\n", k, (double)mc[k], (double)mr[k]); break; }
+                sp_fail++;
+            }
+        }
+        {
+            std::vector<float> L(44100), R(44100);
+            for (size_t i = 0; i < L.size(); i++) { L[i] = (float)(0.4 * std::sin(2 * M_PI * 440 * (double)i / 44100.0)); R[i] = (float)(0.4 * std::sin(2 * M_PI * 445 * (double)i / 44100.0)); }
+            std::vector<float> vc(8 << 20, 0.f), vr(8 << 20, 0.f);
+            int nc = bitchord_cpp_test_vocal(L.data(), (int)L.size(), R.data(), (int)R.size(), 44100.0, vc.data(), (int)vc.size());
+            int nr = r_vocal(L.data(), (int)L.size(), R.data(), (int)R.size(), 44100.0, vr.data(), (int)vr.size());
+            if (nc != nr || memcmp(vc.data(), vr.data(), nc * sizeof(float)) != 0) { printf("[vocal] MISMATCH C n=%d R n=%d\n", nc, nr); sp_fail++; }
+        }
+        printf(sp_fail ? "[spectro] FAIL\n" : "[spectro] parity OK (mel + vocal)\n");
+        return (failures == 0 && dst_agree == dst_total && ana_fail == 0 && rs_fail == 0 && sp_fail == 0) ? 0 : 1;
+    }
 }

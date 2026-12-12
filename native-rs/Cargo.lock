@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "bitchord-analysis"
+version = "1.10.1"
+dependencies = [
+ "jni",
+]
+
+[[package]]
 name = "bitchord-dsd"
 version = "1.10.1"
 dependencies = [
