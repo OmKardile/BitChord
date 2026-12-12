@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstring>
 #include <vector>
 
 namespace bitchord::smart {
@@ -215,5 +216,28 @@ BeatSpectrogram ComputeBeatSpectrogram(
   }
   return result;
 }
+
+// Host-parity exports (native-rs/parity): MelFilterbank and Fft live in the
+// anonymous namespace above; these C-ABI aliases expose one filter row and
+// the production FFT to the parity shim without changing any behaviour above.
+extern "C" {
+void bitchord_fft_host(const double* re, const double* im, long n,
+                        double* out_re, double* out_im) {
+  std::vector<std::complex<double>> v(n);
+  for (long i = 0; i < n; ++i) v[i] = {re[i], im[i]};
+  Fft(v);
+  for (long i = 0; i < n; ++i) { out_re[i] = v[i].real(); out_im[i] = v[i].imag(); }
+}
+void bitchord_melfilter_host(int mel, long* first, long* count,
+                              double* weights, long cap) {
+  const auto filters = MelFilterbank(22050.0);
+  if (mel < 0 || (size_t)mel >= filters.size()) { *first = 0; *count = 0; return; }
+  const auto& f = filters[mel];
+  *first = (long)f.first_bin;
+  *count = (long)f.weights.size();
+  if ((long)f.weights.size() <= cap)
+    std::memcpy(weights, f.weights.data(), f.weights.size() * sizeof(double));
+}
+}  // extern "C"
 
 }  // namespace bitchord::smart

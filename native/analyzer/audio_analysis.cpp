@@ -25,6 +25,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstring>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -687,5 +688,25 @@ AnalysisResult AnalyzeAudio(
   BuildStructure(envelope, result);
   return result;
 }
+
+// Host-parity exports (native-rs/parity): the analyzer's internals live in
+// the anonymous namespace above; these C-ABI aliases give the parity shim
+// (its own translation unit) access to exactly those functions, without
+// changing any behaviour above. Opaque in/out pointers keep the anonymous
+// types out of the linked interface.
+extern "C" {
+int bitchord_envelope_host(const float* samples, int count,
+                           double sample_rate, double duration,
+                           double* out, int cap) {
+  const std::vector<float> input(samples, samples + count);
+  const EnvelopeResult r = AnalyzeEnvelope(input, sample_rate, duration);
+  const int n = static_cast<int>(r.levels.size());
+  if (n <= cap) std::memcpy(out, r.levels.data(), n * sizeof(double));
+  return n;
+}
+double bitchord_percentile_host(double* values, int count, double ratio) {
+  return Percentile(std::vector<double>(values, values + count), ratio);
+}
+}  // extern "C"
 
 }  // namespace bitchord::smart

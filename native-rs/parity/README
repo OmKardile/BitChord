@@ -1,0 +1,32 @@
+# Parity harness — runnable from a clean clone
+
+Proves the Rust ports bit-identical against the original C++, both driven
+through their production entry points with identical inputs.
+
+## Build (host)
+
+    cd native-rs && cargo build          # cdylibs for the Rust half
+    cd parity
+    g++ -std=c++17 -O2 -I. -Ijni -c shims.cpp -o shims.o
+    for s in audio_analysis mel_spectrogram resampler vocal_spectrogram tempo_analysis; do
+      g++ -std=c++17 -O2 -I/home/z/my-project/bitchord/native/analyzer -c \
+          /home/z/my-project/bitchord/native/analyzer/$s.cpp -o $s.o
+    done
+    g++ -std=c++17 -O2 -I. -Ijni -c \
+        /home/z/my-project/bitchord/app/src/main/cpp/dsd/dsd_decimator.cpp -o dsd_orig.o
+    g++ -std=c++17 -O2 -I. -Ijni -c \
+        /home/z/my-project/bitchord/app/src/main/cpp/dsd/dst/jni.cpp -o dst_jni.o
+    cc -O2 -I/home/z/my-project/bitchord/app/src/main/cpp/dsd/dst -c \
+        /home/z/my-project/bitchord/app/src/main/cpp/dsd/dst/decoder.c -o dst_decoder.o
+    g++ -std=c++17 -O2 -I. -Ijni -c parity.cpp -o parity_main.o
+    g++ -std=c++17 -O2 shims.o audio_analysis.o mel_spectrogram.o resampler.o \
+        vocal_spectrogram.o tempo_analysis.o dsd_orig.o dst_jni.o dst_decoder.o \
+        parity_main.o -o run_harness -ldl
+
+## Run
+
+    ./run_harness ../target/debug
+
+Exit 0 = full parity. (Absolute include paths above assume the repo at
+/home/z/my-project/bitchord; adjust to taste — the harness itself is
+position-independent.)

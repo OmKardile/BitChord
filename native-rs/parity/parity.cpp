@@ -394,7 +394,7 @@ int main(int argc, char** argv) {
         // USB pure-logic parity (see note in block).
         int usb_fail = 0;
         {
-            void* usb = dlopen((dir + "/libbitchord_usb.so").c_str(), RTLD_NOW);
+            void* usb = dlopen((dir + "/libbitchord_usblogic.so").c_str(), RTLD_NOW);
             if (!usb) { fprintf(stderr, "dlopen usb: %s\n", dlerror()); return 2; }
             auto r_clock = (int (*)(unsigned, unsigned, int))dlsym(usb, "bitchord_usb_test_packet_clock_next");
             auto r_feedback = (int (*)(unsigned, unsigned, const uint8_t*, int, bool))dlsym(usb, "bitchord_usb_test_packet_clock_feedback");
