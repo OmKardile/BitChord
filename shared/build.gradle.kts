@@ -43,7 +43,12 @@ kotlin {
                 // YouTube stream resolution, as the phone does it: InnerTubeX's
                 // client catalog and cipher tiers, NewPipe as the fallback. NewPipe
                 // is compile-only because the phone ships a trimmed jar of it.
-                api("com.github.MetrolistGroup.innertubex:innertubex:v0.7.0")
+                // v0.13.2, the newest this project's Kotlin 2.3.20 can read
+                // (v0.14.0 is built with Kotlin 2.5 and fails metadata check).
+                // Between v0.7.0 and here: playback hardening (v0.11.5), Remix
+                // SABR audio preference (v0.11.7), blank gl/hl request fix
+                // (v0.13.1) — the "songs don't start" failure class.
+                api("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")
                 compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
             }
         }
