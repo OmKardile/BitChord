@@ -101,6 +101,10 @@ void bitchord_cpp_test_fft(const double*, const double*, int, double*, double*);
 int bitchord_cpp_test_melfilter(int, int*, int*, double*, int);
 int bitchord_cpp_test_levels(const float*, int, double, double, double*, int);
 double bitchord_cpp_test_percentile(const double*, int, double);
+int bitchord_cpp_test_packet_clock_next(unsigned, unsigned, int);
+int bitchord_cpp_test_packet_clock_feedback(unsigned, unsigned, const uint8_t*, int, bool);
+void bitchord_cpp_test_finish(int, int, int, int, int, uint8_t, uint8_t*, uint8_t*);
+void bitchord_cpp_test_policy(int, int, unsigned, unsigned, size_t, size_t, int*, int*, size_t*, size_t*, size_t*);
 }
 
 int main(int argc, char** argv) {
@@ -386,6 +390,60 @@ int main(int argc, char** argv) {
             if (nc != nr || memcmp(vc.data(), vr.data(), nc * sizeof(float)) != 0) { printf("[vocal] MISMATCH C n=%d R n=%d\n", nc, nr); sp_fail++; }
         }
         printf(sp_fail ? "[spectro] FAIL\n" : "[spectro] parity OK (mel + vocal)\n");
-        return (failures == 0 && dst_agree == dst_total && ana_fail == 0 && rs_fail == 0 && sp_fail == 0) ? 0 : 1;
+
+        // USB pure-logic parity (see note in block).
+        int usb_fail = 0;
+        {
+            void* usb = dlopen((dir + "/libbitchord_usb.so").c_str(), RTLD_NOW);
+            if (!usb) { fprintf(stderr, "dlopen usb: %s\n", dlerror()); return 2; }
+            auto r_clock = (int (*)(unsigned, unsigned, int))dlsym(usb, "bitchord_usb_test_packet_clock_next");
+            auto r_feedback = (int (*)(unsigned, unsigned, const uint8_t*, int, bool))dlsym(usb, "bitchord_usb_test_packet_clock_feedback");
+            auto r_finish = (void (*)(int, int, int, int, int, uint8_t, uint8_t*, uint8_t*))dlsym(usb, "bitchord_usb_test_finish");
+            auto r_policy = (void (*)(int, int, unsigned, unsigned, size_t, size_t, int*, int*, size_t*, size_t*, size_t*))dlsym(usb, "bitchord_usb_test_policy");
+
+            const unsigned rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 384000, 8000, 768000};
+            const unsigned intervals[] = {125, 250, 500, 1000, 2000, 4000, 8000};
+            for (unsigned rate : rates) for (unsigned iv : intervals) {
+                for (int steps : {1, 7, 1000, 100000}) {
+                    int c = bitchord_cpp_test_packet_clock_next(rate, iv, steps);
+                    int r = r_clock(rate, iv, steps);
+                    if (c != r) { printf("[clock] MISMATCH %u/%u x%d: C=%d R=%d\n", rate, iv, steps, c, r); usb_fail++; }
+                }
+            }
+            for (int size : {0, 1, 2, 3, 4, 5}) {
+                uint8_t bytes[5] = {0x40, 0x0A, 0x14, 0x00, 0x02};
+                for (bool hs : {false, true}) {
+                    for (unsigned iv : {125u, 1000u}) {
+                        int c = bitchord_cpp_test_packet_clock_feedback(48000, iv, bytes, size, hs);
+                        int r = r_feedback(48000, iv, bytes, size, hs);
+                        if (c != r) { printf("[feedback] MISMATCH size=%d hs=%d iv=%u: C=%d R=%d\n", size, hs, iv, c, r); usb_fail++; }
+                    }
+                }
+            }
+            {
+                uint8_t oc[256], orr[256]; uint8_t mc = 0x05, mr = 0x05;
+                for (int enc : {0, 1, 2, 3}) for (int sub : {2, 3, 4}) {
+                    memset(oc, 0xAB, sizeof(oc)); memset(orr, 0xAB, sizeof(orr));
+                    mc = 0x05; mr = 0x05;
+                    bitchord_cpp_test_finish(240, 96, 2, sub, enc, 0x05, oc, &mc);
+                    r_finish(240, 96, 2, sub, enc, 0x05, orr, &mr);
+                    if (memcmp(oc, orr, 240) != 0 || mc != mr) { printf("[finish] MISMATCH enc=%d sub=%d marker C=%02x R=%02x\n", enc, sub, mc, mr); usb_fail++; }
+                }
+            }
+            for (int completed : {0, 1}) for (int outbound : {0, 1}) for (unsigned length : {0u, 24u, 96u}) for (unsigned actual : {0u, 24u, 96u}) {
+                for (size_t start : {0u, 24u}) for (size_t music : {0u, 48u, 1u << 20}) {
+                    int cc = 0, cr = 0; int sc = 0, sr = 0;
+                    size_t uoc = 0, uor = 0; size_t ulc = 0, ulr = 0; size_t mc2 = 0, mr2 = 0;
+                    bitchord_cpp_test_policy(completed, outbound, length, actual, start, music, &cc, &sc, &uoc, &ulc, &mc2);
+                    r_policy(completed, outbound, length, actual, start, music, &cr, &sr, &uor, &ulr, &mr2);
+                    if (cc != cr || sc != sr || uoc != uor || ulc != ulr || mc2 != mr2) {
+                        printf("[policy] MISMATCH c=%d o=%d len=%u act=%u start=%zu music=%zu\n", completed, outbound, length, actual, start, music);
+                        usb_fail++;
+                    }
+                }
+            }
+            printf(usb_fail ? "[usb-logic] FAIL (%d)\n" : "[usb-logic] parity OK (clock+feedback+finish+policy)\n", usb_fail);
+        }
+        return (failures == 0 && dst_agree == dst_total && ana_fail == 0 && rs_fail == 0 && sp_fail == 0 && usb_fail == 0) ? 0 : 1;
     }
 }

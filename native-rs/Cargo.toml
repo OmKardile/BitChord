@@ -4,6 +4,7 @@ members = [
     "dsd",
     "dst",
     "analysis",
+    "usb",
 ]
 
 # Shared profile: Android cares about size; keep opt + LTO like the CMake -O3
