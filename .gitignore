@@ -53,3 +53,6 @@ AGENTS.md
 
 # Local build toolchain (JDK/SDK/Gradle home for CI-less builds) — not part of the app
 .tools/
+
+# Rust host build / parity artifacts
+core
