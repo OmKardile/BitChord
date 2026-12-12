@@ -11,7 +11,10 @@
 //!   beyond what each C++ loop already does.
 
 pub mod analyze;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod jni;
+#[cfg(target_arch = "wasm32")]
+pub mod wasm;
 pub mod envelope;
 pub mod jni_json;
 pub mod key_timbre;
