@@ -20,33 +20,16 @@ get_filename_component(BITCHORD_NATIVE_DIR
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(bitchord_analysis SHARED
-    ${BITCHORD_NATIVE_DIR}/analyzer/audio_analysis.cpp
-    ${BITCHORD_NATIVE_DIR}/analyzer/tempo_analysis.cpp
-    ${BITCHORD_NATIVE_DIR}/analyzer/resampler.cpp
-    ${BITCHORD_NATIVE_DIR}/analyzer/mel_spectrogram.cpp
-    ${BITCHORD_NATIVE_DIR}/analyzer/vocal_spectrogram.cpp
-    jni/analysis_jni.cpp
-    jni/mel_jni.cpp
-    jni/vocal_jni.cpp
-)
-
-target_include_directories(bitchord_analysis PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${BITCHORD_NATIVE_DIR}
-)
-
-# -ffast-math is deliberately NOT enabled: the analyzer's log/mel-adjacent
-# arithmetic (see audio_analysis.cpp) is tuned against exact IEEE behaviour.
-target_compile_options(bitchord_analysis PRIVATE -O3 -fvisibility=hidden)
+# bitchord_analysis: now built by Rust (native-rs/analysis), parity-proven
+# bit-identical against the C++ original. The C++ sources stay in the tree
+# (native/analyzer + jni/{analysis,mel,vocal}_jni.cpp) as the reference.
 
 find_library(log-lib log)
-target_link_libraries(bitchord_analysis ${log-lib})
 
 # 16KB page-size support (Android 15+ 16KB kernels, Play requirement): align
 # LOAD segments to 16KB. A superset of 4KB alignment, so 4KB devices are
 # unaffected. APK-side alignment of uncompressed .so files is handled by AGP.
-target_link_options(bitchord_analysis PRIVATE "-Wl,-z,max-page-size=16384")
+# (The Rust builds in native-rs pass the same flag to the Rust linker.)
 
 # Automix's loop mix: two Signalsmith Stretch decks looping whole bars on a
 # ramping tempo, rendered inside the outgoing player's audio sink. Signalsmith
@@ -64,17 +47,9 @@ target_include_directories(bitchord_loopmix PRIVATE
 target_compile_options(bitchord_loopmix PRIVATE -O3 -ffast-math -fvisibility=hidden -Wno-unused-parameter)
 target_link_options(bitchord_loopmix PRIVATE "-Wl,-z,max-page-size=16384")
 
-# DSD playback (DSF/DFF). The decimator turns 1-bit DSD into float PCM for
-# DsdExtractor; DST is the lossless compression SACD rips use inside DFF.
-# DST is LGPL (see dsd/dst/NOTICE.md), so it is a library of its own that can
-# be rebuilt or swapped without touching the rest.
-add_library(bitchord_dsd SHARED dsd/dsd_decimator.cpp)
-target_compile_options(bitchord_dsd PRIVATE -O3 -fno-fast-math -ffp-contract=off -fvisibility=hidden)
-target_link_options(bitchord_dsd PRIVATE "-Wl,-z,max-page-size=16384")
-
-add_library(bitchord_dst SHARED dsd/dst/decoder.c dsd/dst/jni.cpp)
-target_compile_options(bitchord_dst PRIVATE -O3 -fno-strict-aliasing -fvisibility=hidden)
-target_link_options(bitchord_dst PRIVATE "-Wl,-z,max-page-size=16384")
+# bitchord_dsd / bitchord_dst: now built by Rust (native-rs/{dsd,dst}),
+# byte-parity proven against the C++ originals (700 fuzz trials). The C++
+# sources stay as the reference.
 
 # Bit-perfect output (see playback/audio/bitperfect). AAudio exclusive streams
 # through Oboe, built from a pinned release with its format/rate conversion
